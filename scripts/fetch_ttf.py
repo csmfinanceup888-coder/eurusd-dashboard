@@ -8,9 +8,28 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ttf.json')
 HOSTS = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']
 UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'}
 
+def fetch_yf():
+    """備援：yfinance 會先取得 Yahoo 的 cookie 再抓，可避開 GitHub 機房 IP 常見的 429。"""
+    import yfinance as yf
+    df = yf.Ticker('TTF=F').history(period='6mo', interval='1d', auto_adjust=False)
+    out = {}
+    for idx, row in df.iterrows():
+        c = row.get('Close')
+        if c is None or c != c: continue
+        out[idx.strftime('%Y-%m-%d')] = round(float(c), 3)  # 索引已是交易所當地時間
+    if len(out) < 5: raise RuntimeError('yfinance 資料太少')
+    return out
+
 def fetch():
+    try:
+        return fetch_direct()
+    except SystemExit as e:
+        print(e, '→ 改用 yfinance')
+    return fetch_yf()
+
+def fetch_direct():
     last = None
-    for attempt in range(3):
+    for attempt in range(2):
         for h in HOSTS:
             url = f'https://{h}/v8/finance/chart/TTF=F?range=6mo&interval=1d'
             try:
